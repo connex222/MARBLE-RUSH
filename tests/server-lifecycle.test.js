@@ -98,8 +98,8 @@ test('SIGTERM sends restart notice and close code 1012 to TV and phone', async t
   assert.equal(code, 'PARK', 'host must reclaim its saved QR code after a restart');
   const phone = await connect(port);
   const join = nextMessage(tv, 'join');
-  phone.send(JSON.stringify({ t: 'join', code, pid: 'test-player', name: 'Tester', swirl: 1 }));
-  assert.equal((await join).pid, 'test-player');
+  phone.send(JSON.stringify({ t: 'join', code, pid: 'ptestplayer', name: 'Tester', swirl: 1 }));
+  assert.equal((await join).pid, 'ptestplayer');
   const tvRestart = nextMessage(tv, 'restart');
   const phoneRestart = nextMessage(phone, 'restart');
   const tvClosed = closed(tv);
