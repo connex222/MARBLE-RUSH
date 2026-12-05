@@ -12,6 +12,8 @@
     { c: '#3DDC97', s: 'star' }, { c: '#FF5FA2', s: 'heart' }, { c: '#8B5CF6', s: 'diamond' },
     { c: '#FF8A3D', s: 'hexagon' }, { c: '#F5F5F5', s: 'cross' },
   ];
+  // Always a valid marble pattern: a negative or huge number from a phone used to break drawing.
+  const swirlIndex = n => (((n | 0) % SWIRLS.length) + SWIRLS.length) % SWIRLS.length;
   const SWIRLS = [
     ['#f4eefc', '#FF3B5C', '#ffffff'], ['#0b3d91', '#ffffff', '#4CC9F0'], ['#e9a100', '#ffe08a', '#fff4c2'],
     ['#d9fbe9', '#3DDC97', '#FFF4E0'], ['#2a145e', '#8B5CF6', '#ffffff'], ['#ffd0e6', '#FF5FA2', '#ffffff'],
@@ -465,7 +467,7 @@
       socket.onopen = () => {
         if (ws !== socket) return;
         open = true; retry = 0;
-        send({ t: 'host', code: sessionStorage.getItem('mr_code') || null });
+        send({ t: 'host', code: sessionStorage.getItem('mr_code') || null, key: sessionStorage.getItem('mr_key') || null });
       };
       socket.onmessage = e => {
         if (ws !== socket) return;
@@ -487,7 +489,7 @@
       switch (m.t) {
         case 'room':
           reconnectOverlay(null);
-          code = m.code; sessionStorage.setItem('mr_code', code);
+          code = m.code; sessionStorage.setItem('mr_code', code); if (m.key) sessionStorage.setItem('mr_key', m.key);
           $('#roomCode').textContent = code;
           $('#joinUrl').textContent = `${location.host}/play`;
           drawQR(`${location.origin}/play?room=${code}`);
@@ -495,6 +497,7 @@
           (m.pids || []).forEach(pid => { const p = players.get(pid); if (p) p.connected = true; });
           break;
         case 'join': Game.onJoin(m.pid, m.name, m.swirl); break;
+        case 'err': setStatus(m.e === 'toomany' ? 'Too many games are open from this network. Close one and refresh.' : 'The server is busy. Refresh in a minute.'); break;
         case 'leave': Game.onLeave(m.pid); break;
         case 'in': Game.onInput(m.pid, m.k); break;
         case 'act': Game.onAction(m.pid, m.a, m.v); break;
@@ -1646,10 +1649,10 @@
 
     onJoin(pid, name, swirl) {
       let p = players.get(pid);
-      if (p) { p.connected = true; p.name = cleanName(name); if (swirl != null) p.swirl = swirl | 0; }
+      if (p) { p.connected = true; p.name = cleanName(name); if (swirl != null) p.swirl = swirlIndex(swirl); }
       else {
         if (partyRun) { Net.to(pid, {t:'full'}); return; } // Party Night roster stays fixed
-        p = makePlayer(pid, name, { swirl: swirl != null ? swirl | 0 : undefined });
+        p = makePlayer(pid, name, { swirl: swirl != null ? swirlIndex(swirl) : undefined });
         if (!p) { Net.to(pid, { t: 'full' }); return; }
         if (state === 'lobby' && world) world.addMarble(p.id, p);
         Audio_.play('sfx_item_pickup');
@@ -1677,8 +1680,8 @@
     onAction(pid, a, v) {
       MarbleRushQA.noteAction(state,a);
       const isVip = pid === vipId() || pid === 'tv';
-      if (a === 'swirl' && players.get(pid)) { players.get(pid).swirl = (v | 0) % SWIRLS.length; if (state === 'lobby') renderLobby(); return; }
-      if (a === 'vote') { this.castVote(pid, v | 0); return; }
+      if (a === 'swirl' && players.get(pid)) { players.get(pid).swirl = swirlIndex(v); if (state === 'lobby') renderLobby(); return; }
+      if (a === 'vote') { if (players.has(pid)) this.castVote(pid, v | 0); return; }
       if (a === 'cheer' && players.has(pid) && state === 'race') {
         const now = performance.now();
         if (now - (cheerTime.get(pid) || -4000) < 3000) return;
