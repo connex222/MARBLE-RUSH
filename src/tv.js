@@ -1394,6 +1394,7 @@
      GAME FLOW (Section 3.1)
      ====================================================================== */
   let world = null, state = 'boot', stateT = 0, raceNo = 0;
+  let nextOvertakeToast = 0;
   const cup = { n: 4, race: 0, played: [], trackId: 'toybox' };
   // Grand Prix remains isolated; five Party Pack games use the exclusive stage.
   let selectedMode = 'grandprix';
@@ -1590,6 +1591,7 @@
     startRace(trackId) {
       if (players.size === 0) return;
       raceNo++;
+      nextOvertakeToast = 0;
       cup.trackId = trackId || cup.trackId || 'toybox';
       const seed = (Date.now() & 0xffff) + raceNo * 977;
       world = MODES.grandprix.createRace({WorldCtor:World,tracks:TRACKS,
@@ -1894,6 +1896,10 @@
           if (Math.random() < 0.25) Clatter.say('loop', 'Round the loop they go!');
           break;
         case 'overtake':
+          if (world.time - world.goTime > 4 && world.time >= nextOvertakeToast) {
+            toast(e.rank === 1 ? `${name} takes the lead!` : `${name} moves from #${e.previousRank} to #${e.rank}`, p?.color || '#fff');
+            nextOvertakeToast = world.time + 2.5;
+          }
           if (e.rank === 1 && world.time - world.goTime > 4) Clatter.say('overtake', `${name} takes the lead!`);
           break;
         case 'finish': {

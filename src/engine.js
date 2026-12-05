@@ -1434,7 +1434,7 @@ const MR = (() => {
         return b.prog - a.prog;
       });
       order.forEach((m, i) => {
-        if (m.rank !== i + 1 && this.phase === 'race' && i + 1 < m.rank) this.emit('overtake', { id: m.id, rank: i + 1 });
+        if (m.rank !== i + 1 && this.phase === 'race' && i + 1 < m.rank) this.emit('overtake', { id: m.id, rank: i + 1, previousRank: m.rank });
         m.rank = i + 1;
         if (this.phase === 'race') {
           m.stats.worstRank = Math.max(m.stats.worstRank, m.rank);
