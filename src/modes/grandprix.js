@@ -102,10 +102,11 @@ registerMode({
     for(let i=0;i<standings.length;i++) {
       const m=standings[i], p=players.get(m.id);
       if(!p)continue;
-      const pts=points[i]||0;
+      const place=m.finished && m.place || i+1;
+      const pts=points[place-1]||0;
       p.lastPts=pts; p.points+=pts; p.races++;
-      if(i===0)p.wins++;
-      p.lastPlace=i+1;p.lastTime=m.finished?m.finishTime:null;
+      if(place===1)p.wins++;
+      p.lastPlace=place;p.lastTime=m.finished?m.finishTime:null;
       for(const k of ['perfect','offs','bumps'])p.tot[k]+=m.stats[k];
       p.tot.maxAir=Math.max(p.tot.maxAir,m.stats.maxAir);
       p.tot.climb=Math.max(p.tot.climb,m.stats.climb);

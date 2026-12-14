@@ -976,7 +976,10 @@ const MR = (() => {
       this.marbleCollisions();
       this.checkPartySensors(dt);
       this.features(dt);
-      for (const m of ms) this.updateProgress(m);
+      for (const m of ms) {
+        m.previousProgress = m.prog;
+        this.updateProgress(m);
+      }
       this.rankAndRules(dt);
       for (const p of this.puddles) p.t -= dt;
       if (this.puddles.length && this.puddles[0].t <= 0) this.puddles = this.puddles.filter(p => p.t > 0);
@@ -1418,18 +1421,28 @@ const MR = (() => {
         }
         return;
       }
-      // finishing
+      // Interpolate crossings within the tick before awarding any places.
+      const crossings = [];
       for (const m of ms) {
-        if (m.respawnT > 0 || this.phase !== 'race') continue;
-        if (!m.finished && m.prog >= t.finishDist) {
-          m.finished = true; m.place = ++this.finishCount; m.finishTime = this.time - this.goTime;
-          if (this.firstFinishTime === null) this.firstFinishTime = this.time;
-          this.emit('finish', { id: m.id, place: m.place, t: m.finishTime, x: m.x, y: m.y });
-        }
+        if (this.phase !== 'race' || m.finished || m.respawnT > 0 || m.prog < t.finishDist) continue;
+        const advance = m.prog - m.previousProgress;
+        const fraction = advance > 0 ? clamp((t.finishDist - m.previousProgress) / advance, 0, 1) : 1;
+        m.finishTime = Math.max(0, this.time - this.goTime - dt * (1 - fraction));
+        crossings.push(m);
+      }
+      crossings.sort((a, b) => a.finishTime - b.finishTime);
+      for (const m of crossings) {
+        // Share the displayed hundredth even across ticks. Rank still identifies a unique UI row.
+        const tied = ms.find(other => other.finished && other.finishTime.toFixed(2) === m.finishTime.toFixed(2));
+        this.finishCount++;
+        m.place = tied ? tied.place : this.finishCount;
+        m.finished = true;
+        if (this.firstFinishTime === null) this.firstFinishTime = this.time;
+        this.emit('finish', { id: m.id, place: m.place, t: m.finishTime, x: m.x, y: m.y });
       }
       // rank: finished by place, then progress
       const order = ms.slice().sort((a, b) => {
-        if (a.finished && b.finished) return a.place - b.place;
+        if (a.finished && b.finished) return a.place - b.place || a.finishTime - b.finishTime;
         if (a.finished) return -1; if (b.finished) return 1;
         return b.prog - a.prog;
       });
@@ -1492,7 +1505,7 @@ const MR = (() => {
 
   /* ---------- awards (Section 4.6) ---------- */
   const AWARDS = [
-    { k: 'champ', name: 'Cup Champion', pick: ms => ms.slice().sort((a, b) => b.points - a.points)[0] },
+    { k: 'champ', name: 'Cup Champion', pick: ms => ms.slice().sort((a, b) => b.points - a.points || b.wins - a.wins)[0] },
     { k: 'start', name: 'Lightning Start', pick: ms => best(ms, m => m.tot.perfect) },
     { k: 'flyer', name: 'Frequent Flyer', pick: ms => best(ms, m => m.tot.offs) },
     { k: 'air', name: 'Air Time', pick: ms => best(ms, m => m.tot.maxAir) },
@@ -1509,7 +1522,9 @@ const MR = (() => {
       const left = pool.filter(p => !out.has(p.id));
       if (!left.length) break;
       const p = a.k === 'champ' ? a.pick(pool) : a.pick(left);
-      if (p && !out.has(p.id)) out.set(p.id, a.name);
+      if (a.k === 'champ') {
+        for (const q of pool) if (q.points === p.points && q.wins === p.wins) out.set(q.id, a.name);
+      } else if (p && !out.has(p.id)) out.set(p.id, a.name);
     }
     for (const p of pool) if (!out.has(p.id)) out.set(p.id, 'Good Sport');
     return out;

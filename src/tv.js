@@ -1621,8 +1621,8 @@
       renderResults();
       Audio_.Music.mode('lobby');
       Audio_.play('crowd_cheer');
-      const winner = players.get(results[0]);
-      if (winner) Clatter.say('winner', `What a race! ${winner.name} takes it!`, 3);
+      const winners = results.map(id => players.get(id)).filter(p => p && p.lastPlace === 1);
+      if (winners.length) Clatter.say('winner', winners.length > 1 ? 'A dead heat for first place!' : `What a race! ${winners[0].name} takes it!`, 3);
       const [fx, fy] = [world.t.arches[0].x, world.t.arches[0].y];
       emit('confetti', fx, fy - 260, 120, { speed: 700, g: 900, life: 2.6, size: 14, colors: ['#FF3B5C', '#FFD23F', '#4CC9F0', '#3DDC97', '#FF5FA2', '#FFF4E0'], drag: 0.97 });
     },
@@ -1640,7 +1640,7 @@
       showScreen('finale');
       renderFinale();
       Audio_.play('sfx_trophy');
-      Clatter.say('cup', partyRun && partyRun.status !== 'complete' ? 'One game down! Ready for the next?' : 'Ladies and gentlemen — your Marble Rush champion!', 3);
+      Clatter.say('cup', partyRun && partyRun.status !== 'complete' ? 'One game down! Ready for the next?' : 'Ladies and gentlemen — your Marble Rush results!', 3);
       const next = $('#btnNewNight');
       if (next) next.textContent = partyRun && partyRun.status === 'ready' ? 'Next Party Game' : 'New night';
       sendHud(true);
@@ -1911,7 +1911,7 @@
           emit('sprite_star_burst', e.x, e.y - 75, 1, { speed: 0, g: 0, life: 0.7, size: 34 });
           const ord = ['1st', '2nd', '3rd'][e.place - 1] || e.place + 'th';
           toast(`${ord}  ${name}  ${e.t.toFixed(2)}s`, p ? p.color : '#fff');
-          if (e.place === 1) Clatter.say('winner', `${name} wins it!`, 3);
+          if (e.place === 1) Clatter.say('winner', `${name} crosses the line!`, 3);
           if (e.place === 2) {
             const first = world.marbles.find(x => x.place === 1);
             if (first && e.t - first.finishTime <= 0.3) photoPending = world.time + 0.6;
@@ -2051,7 +2051,7 @@
     for (const row of box.children) {
       const m = world.get(row.dataset.id); if (!m) continue;
       row.style.transform = `translateY(${(m.rank - 1) * 100}%)`;
-      row.querySelector('.spos').textContent = m.rank;
+      row.querySelector('.spos').textContent = m.place || m.rank;
       const slot = row.querySelector('.sitem');
       const artKey = m.item ? 'item_' + m.item : '';
       const icon = !m.finished && artKey ? IMG[artKey] : null;
@@ -2204,14 +2204,15 @@
     results.forEach((id, i) => {
       const p = players.get(id); if (!p) return;
       const row = document.createElement('div');
-      row.className = 'rrow' + (i === 0 ? ' first' : '');
+      const place = p.lastPlace || i + 1;
+      row.className = 'rrow' + (place === 1 ? ' first' : '');
       row.style.setProperty('--pc', p.color);
       row.style.animationDelay = (i * 0.08) + 's';
-      row.innerHTML = `<span class="rpos">${['1st', '2nd', '3rd'][i] || (i + 1) + 'th'}</span><img alt="" src="${shapeImg(p.shape, p.color)}"><span class="rname"></span>
+      row.innerHTML = `<span class="rpos">${['1st', '2nd', '3rd'][place - 1] || place + 'th'}</span><img alt="" src="${shapeImg(p.shape, p.color)}"><span class="rname"></span>
         <span class="rtime">${p.lastTime != null ? p.lastTime.toFixed(2) + 's' : 'DNF'}</span><span class="rpts">+${p.lastPts}</span><span class="rtot">${p.points}</span>`;
       row.querySelector('.rname').textContent = p.name;
-      if (i < 3) {
-        const medal = IMG[['medal_gold', 'medal_silver', 'medal_bronze'][i]];
+      if (place <= 3) {
+        const medal = IMG[['medal_gold', 'medal_silver', 'medal_bronze'][place - 1]];
         if (medal) {
           const im = document.createElement('img');
           im.src = medal.src; im.alt = '';
@@ -2236,7 +2237,8 @@
     }
     const list = [...players.values()].sort((a, b) => b.points - a.points || b.wins - a.wins);
     const champ = list[0];
-    $('#champName').textContent = champ ? champ.name : '';
+    const champions = list.filter(p => p.points === champ.points && p.wins === champ.wins);
+    $('#champName').textContent = champions.length > 2 ? 'Joint champions' : champions.map(p => p.name).join(' & ');
     $('#champName').style.color = champ ? champ.color : '';
     const box = $('#awardRows'); box.innerHTML = '';
     if(typeof PartyPresentation !== 'undefined'){
@@ -2267,7 +2269,7 @@
         availableModes: PARTY_LOCAL_QA?
           Object.values(MODES).filter(m=>m.available).map(m=>({id:m.id,name:m.name})):[],
         partyNightEnabled: PARTY_LOCAL_QA, name: p.name, color: p.color, shape: p.shape, swirl: p.swirl, vip: p.id === vip,
-        place: ['dropzone','brawl','derby','curling','golf'].includes(state) ? 0 : m ? m.rank : 0,
+        place: ['dropzone','brawl','derby','curling','golf'].includes(state) ? 0 : m ? m.place || m.rank : 0,
         n: ['dropzone','brawl','derby','curling','golf'].includes(state) ? players.size : world ? world.marbles.length : 0,
         boost: ['dropzone','brawl','derby','curling','golf'].includes(state) ? 100 : m ? Math.round(m.boost) : 100,
         item: ['dropzone','brawl','derby','curling','golf'].includes(state) ? null : m ? m.item : null, fin: ['dropzone','brawl','derby','curling'].includes(state) ? false : m ? m.finished : false,
